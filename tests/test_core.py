@@ -1,5 +1,7 @@
 """Tests for the core count/cost/estimate and directory-scanning logic."""
 
+import os
+
 import pytest
 
 from tokenmeter import (
@@ -12,6 +14,25 @@ from tokenmeter import (
     scan,
 )
 from tokenmeter.core import iter_files
+
+
+def _can_symlink(tmp_path) -> bool:
+    """Return True if this platform/process can create symlinks (CI on Windows often can't)."""
+    target = tmp_path / "_symlink_probe_target"
+    target.write_text("x", encoding="utf-8")
+    link = tmp_path / "_symlink_probe_link"
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError, AttributeError):
+        return False
+    finally:
+        if link.exists() or link.is_symlink():
+            try:
+                link.unlink()
+            except OSError:
+                pass
+        target.unlink()
+    return True
 
 
 def test_count_returns_int():
@@ -122,3 +143,91 @@ def test_scan_total_matches_manual_sum(sample_tree):
         + count("print('nested file')\n", model="gpt-4o")
     )
     assert result.total_tokens == manual
+
+
+# --- security regression tests ----------------------------------------------
+
+
+def test_scan_skips_binary_file_without_extension(tmp_path):
+    """M1: a binary file with an unrecognized extension must be skipped, not counted."""
+    (tmp_path / "good.txt").write_text("hello world", encoding="utf-8")
+    # No recognized binary extension; detection must be content-based (NUL byte).
+    (tmp_path / "mystery").write_bytes(b"\x00\x01\x02\xff\xfe" * 1000)
+
+    result = scan(tmp_path, model="gpt-4o")
+    paths = {f.path for f in result.files}
+    assert not any(p.endswith("mystery") for p in paths)
+    assert any("mystery" in s for s in result.skipped)
+    # Only the real text file is counted.
+    assert result.file_count == 1
+
+
+def test_scan_skips_symlinked_file(tmp_path):
+    """H1: symlinks must not be followed (no out-of-tree arbitrary read)."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks not creatable on this platform/process")
+
+    # Secret lives OUTSIDE the scanned tree.
+    secret_dir = tmp_path / "secret_area"
+    secret_dir.mkdir()
+    secret = secret_dir / "secret.txt"
+    secret.write_text("SUPER SECRET CONTENT " * 50, encoding="utf-8")
+
+    scan_dir = tmp_path / "scan_root"
+    scan_dir.mkdir()
+    (scan_dir / "normal.txt").write_text("normal content", encoding="utf-8")
+    os.symlink(secret, scan_dir / "leak.txt")
+
+    result = scan(scan_dir, model="gpt-4o")
+    paths = {f.path for f in result.files}
+    assert not any("leak.txt" in p for p in paths)
+    assert result.file_count == 1
+
+
+def test_scan_does_not_descend_symlinked_dir(tmp_path):
+    """H1: symlinked directories must not be descended into."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks not creatable on this platform/process")
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("secret " * 100, encoding="utf-8")
+
+    scan_dir = tmp_path / "scan_root"
+    scan_dir.mkdir()
+    (scan_dir / "normal.txt").write_text("normal content", encoding="utf-8")
+    os.symlink(outside, scan_dir / "linkdir", target_is_directory=True)
+
+    result = scan(scan_dir, model="gpt-4o")
+    paths = {f.path for f in result.files}
+    assert not any("secret.txt" in p for p in paths)
+    assert result.file_count == 1
+
+
+def test_scan_single_symlinked_file_is_skipped(tmp_path):
+    """H1: pointing scan directly at a symlink yields nothing read."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks not creatable on this platform/process")
+
+    real = tmp_path / "real.txt"
+    real.write_text("payload " * 20, encoding="utf-8")
+    link = tmp_path / "link.txt"
+    os.symlink(real, link)
+
+    result = scan(link, model="gpt-4o")
+    assert result.file_count == 0
+
+
+def test_expand_glob_skips_symlinks(tmp_path):
+    """H1: globbing must not return symlinked files."""
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks not creatable on this platform/process")
+
+    real = tmp_path / "real.py"
+    real.write_text("print('hi')\n", encoding="utf-8")
+    os.symlink(real, tmp_path / "link.py")
+
+    matches = expand_glob(str(tmp_path / "*.py"))
+    names = {p.name for p in matches}
+    assert "real.py" in names
+    assert "link.py" not in names

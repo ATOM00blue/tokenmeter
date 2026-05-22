@@ -89,6 +89,9 @@ DEFAULT_EXCLUDE_DIRS: Sequence[str] = (
 
 MAX_FILE_BYTES = 50 * 1024 * 1024  # skip absurdly large files (>50 MB)
 
+# Bytes to sniff from the start of a file to decide whether it is binary.
+_BINARY_SNIFF_BYTES = 8192
+
 
 @dataclass
 class CostBreakdown:
@@ -234,6 +237,23 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
+def _looks_binary(path: Path) -> bool:
+    """Return True if ``path`` appears to be a binary file.
+
+    Uses the standard, fast heuristic: a NUL byte in the first few KB strongly
+    indicates a non-text file. This complements the extension-based excludes so
+    binaries *without* a recognized extension are skipped instead of being
+    decoded into garbage tokens.
+    """
+    try:
+        with path.open("rb") as fh:
+            chunk = fh.read(_BINARY_SNIFF_BYTES)
+    except OSError:
+        # Let the caller's read attempt surface/record the error.
+        return False
+    return b"\x00" in chunk
+
+
 def _is_excluded(path: Path, excludes: Sequence[str]) -> bool:
     name = path.name
     posix = path.as_posix()
@@ -256,21 +276,37 @@ def iter_files(
     include: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
 ) -> Iterable[Path]:
-    """Yield text files under ``root`` (a dir or single file), honoring filters."""
+    """Yield text files under ``root`` (a dir or single file), honoring filters.
+
+    Symlinks are never followed: symlinked files are skipped and symlinked
+    directories are not descended into. This prevents a scanned tree from
+    causing reads of out-of-tree content (e.g. a ``notes.txt -> ~/.ssh/id_rsa``
+    link) — see SECURITY_REVIEW.md (H1).
+    """
     root = Path(root)
     includes = list(include or [])
     excludes = list(exclude or []) + list(DEFAULT_EXCLUDES)
 
     if root.is_file():
+        if root.is_symlink():
+            return
         if _matches_includes(root, includes) and not _is_excluded(root, excludes):
             yield root
         return
 
-    for dirpath, dirnames, filenames in os.walk(root):
-        # prune noisy directories in-place for speed
-        dirnames[:] = [d for d in dirnames if d not in DEFAULT_EXCLUDE_DIRS]
+    # followlinks=False (the default) avoids descending into symlinked dirs, but
+    # os.walk still lists symlinks-to-files in ``filenames``; we filter those out
+    # explicitly below. We also drop symlinked subdirectories from ``dirnames``.
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        base = Path(dirpath)
+        # prune noisy and symlinked directories in-place for speed/safety
+        dirnames[:] = [
+            d for d in dirnames if d not in DEFAULT_EXCLUDE_DIRS and not (base / d).is_symlink()
+        ]
         for fname in sorted(filenames):
-            fpath = Path(dirpath) / fname
+            fpath = base / fname
+            if fpath.is_symlink():
+                continue
             if _is_excluded(fpath, excludes):
                 continue
             if not _matches_includes(fpath, includes):
@@ -297,6 +333,9 @@ def scan(
             if fpath.stat().st_size > MAX_FILE_BYTES:
                 result.skipped.append(f"{fpath} (too large)")
                 continue
+            if _looks_binary(fpath):
+                result.skipped.append(f"{fpath} (binary)")
+                continue
             text = _read_text(fpath)
         except OSError as exc:
             result.skipped.append(f"{fpath} ({exc})")
@@ -314,8 +353,12 @@ def scan(
 
 
 def expand_glob(pattern: str) -> list[Path]:
-    """Expand a glob pattern (supports ``**``) into a sorted list of files."""
+    """Expand a glob pattern (supports ``**``) into a sorted list of files.
+
+    Symlinks are excluded so a glob cannot pull in out-of-tree content via a
+    link (see SECURITY_REVIEW.md, H1).
+    """
     from glob import glob
 
     matches = [Path(p) for p in glob(pattern, recursive=True)]
-    return sorted(p for p in matches if p.is_file())
+    return sorted(p for p in matches if p.is_file() and not p.is_symlink())

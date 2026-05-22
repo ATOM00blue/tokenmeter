@@ -34,12 +34,12 @@ class ModelInfo:
         return self.count_method == "tiktoken"
 
     def input_cost(self, tokens: int) -> float:
-        """USD cost for ``tokens`` input tokens."""
-        return tokens / 1_000_000 * self.input_per_1m
+        """USD cost for ``tokens`` input tokens (negatives clamped to 0)."""
+        return max(0, tokens) / 1_000_000 * self.input_per_1m
 
     def output_cost(self, tokens: int) -> float:
-        """USD cost for ``tokens`` output tokens."""
-        return tokens / 1_000_000 * self.output_per_1m
+        """USD cost for ``tokens`` output tokens (negatives clamped to 0)."""
+        return max(0, tokens) / 1_000_000 * self.output_per_1m
 
 
 def _build_registry() -> dict[str, ModelInfo]:

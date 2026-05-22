@@ -74,6 +74,12 @@ def test_unknown_model_exits_2():
     assert result.exit_code == 2
 
 
+def test_negative_output_tokens_rejected():
+    # M3: negative --output-tokens must error out, not produce negative cost.
+    result = runner.invoke(count_app, ["hello world", "-m", "gpt-4o", "-o", "-500"])
+    assert result.exit_code == 2
+
+
 def test_no_cost_flag_omits_cost_columns():
     result = runner.invoke(count_app, ["hello world", "--no-cost"])
     assert result.exit_code == 0

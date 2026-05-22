@@ -133,6 +133,10 @@ def count_cmd(
     ),
 ) -> None:
     """Count tokens and estimate cost for the given input."""
+    if output_tokens < 0:
+        err_console.print("[red]--output-tokens must be >= 0.[/red]")
+        raise typer.Exit(2)
+
     models = list(_data.COMPARE_DEFAULTS) if compare else model
 
     kind, value = _resolve_input(input_arg)

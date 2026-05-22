@@ -80,3 +80,10 @@ def test_cost_helpers_on_modelinfo():
 
     claude = get_model("claude-opus-4-7")
     assert claude.is_exact_offline is False
+
+
+def test_cost_helpers_clamp_negative_tokens():
+    # M3: negative token counts must never yield a negative cost.
+    m = get_model("gpt-4o")
+    assert m.input_cost(-1000) == 0.0
+    assert m.output_cost(-1000) == 0.0

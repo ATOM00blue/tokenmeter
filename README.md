@@ -90,8 +90,10 @@ tokenmeter ./docs --include "*.md"     # only markdown
 tokenmeter ./repo --exclude "*.lock"   # skip noise
 ```
 
-Directory mode prints a per-file breakdown plus a grand-total cost table. Binary files,
-`node_modules`, `.git`, build artifacts, and oversized files are skipped automatically.
+Directory mode prints a per-file breakdown plus a grand-total cost table. Binary files
+(detected by extension *and* by content), `node_modules`, `.git`, build artifacts, and
+oversized files (>50 MB) are skipped automatically. Symlinks are never followed, so a
+scanned tree can't pull in content from outside it.
 
 ### Pipe from stdin
 

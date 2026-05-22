@@ -17,6 +17,9 @@ from dataclasses import dataclass
 from . import _data
 from .models import ModelInfo, get_model
 
+# Bound opt-in provider API calls so a slow/hung endpoint can't block the CLI.
+_API_TIMEOUT_SECONDS = 15.0
+
 
 @dataclass(frozen=True)
 class TokenCount:
@@ -70,7 +73,7 @@ def _anthropic_api_count(text: str, model: ModelInfo) -> int | None:
     try:  # pragma: no cover - network/optional dependency path
         import anthropic
 
-        client = anthropic.Anthropic(api_key=api_key)
+        client = anthropic.Anthropic(api_key=api_key, timeout=_API_TIMEOUT_SECONDS)
         resp = client.messages.count_tokens(
             model=model.name,
             messages=[{"role": "user", "content": text}],
@@ -88,7 +91,10 @@ def _gemini_api_count(text: str, model: ModelInfo) -> int | None:
     try:  # pragma: no cover - network/optional dependency path
         from google import genai
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(
+            api_key=api_key,
+            http_options={"timeout": int(_API_TIMEOUT_SECONDS * 1000)},  # milliseconds
+        )
         resp = client.models.count_tokens(model=model.name, contents=text)
         return int(resp.total_tokens)
     except Exception:
