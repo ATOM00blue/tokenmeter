@@ -218,6 +218,51 @@ def test_scan_single_symlinked_file_is_skipped(tmp_path):
     assert result.file_count == 0
 
 
+def test_scan_directly_targeted_symlinked_dir_is_skipped(tmp_path):
+    """H1 (final review): pointing scan directly at a symlinked *directory* must read nothing.
+
+    ``os.walk(followlinks=False)`` only governs descent into *descendant* dirs, so a
+    symlinked directory passed as the scan root was previously walked, re-enabling the
+    out-of-tree read primitive. The root itself must be rejected when it is a symlink.
+    """
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks not creatable on this platform/process")
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("secret " * 100, encoding="utf-8")
+
+    link_root = tmp_path / "link_root"
+    os.symlink(outside, link_root, target_is_directory=True)
+
+    result = scan(link_root, model="gpt-4o")
+    assert result.file_count == 0
+    paths = {f.path for f in result.files}
+    assert not any("secret.txt" in p for p in paths)
+
+
+def test_iter_files_skips_symlinked_root_dir_mocked(tmp_path, monkeypatch):
+    """H1 (final review): symlinked-root skip is exercised on every platform.
+
+    Real symlinks cannot be created on Windows CI without privilege, so we simulate a
+    symlinked root via ``Path.is_symlink`` to guarantee the guard is covered everywhere.
+    """
+    from pathlib import Path
+
+    link_root = tmp_path / "link_root"
+    link_root.mkdir()
+    (link_root / "inside.txt").write_text("would-be out-of-tree content " * 20, encoding="utf-8")
+
+    real_islink = Path.is_symlink
+
+    def fake_islink(self):
+        return self.name == "link_root" or real_islink(self)
+
+    monkeypatch.setattr(Path, "is_symlink", fake_islink)
+    assert list(iter_files(link_root)) == []
+    assert scan(link_root, model="gpt-4o").file_count == 0
+
+
 def test_expand_glob_skips_symlinks(tmp_path):
     """H1: globbing must not return symlinked files."""
     if not _can_symlink(tmp_path):

@@ -287,9 +287,15 @@ def iter_files(
     includes = list(include or [])
     excludes = list(exclude or []) + list(DEFAULT_EXCLUDES)
 
+    # Never follow a symlink that is itself the scan target. ``os.walk`` only
+    # honors ``followlinks`` for *descendant* directories it encounters, so a
+    # symlinked directory passed directly as ``root`` would otherwise be walked
+    # and leak out-of-tree content. Skipping it here keeps the directly-targeted
+    # case consistent with the symlinked-file case (SECURITY_REVIEW.md H1).
+    if root.is_symlink():
+        return
+
     if root.is_file():
-        if root.is_symlink():
-            return
         if _matches_includes(root, includes) and not _is_excluded(root, excludes):
             yield root
         return

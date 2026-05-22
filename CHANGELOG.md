@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format is based on
   a scanned tree (e.g. `notes.txt -> ~/.ssh/id_rsa`) would be read and counted, allowing
   reads of out-of-tree content. Symlinked files are skipped and symlinked directories are
   not descended into (SECURITY_REVIEW.md H1).
+- A scan target that is *itself* a symlinked directory is now rejected. `os.walk`'s
+  `followlinks=False` only blocks descent into descendant dirs, so passing a symlinked
+  directory directly (`tokenmeter /path/to/symlink-to-dir`) previously still walked and
+  read its out-of-tree contents. The scan root is now skipped if it is a symlink, matching
+  the symlinked-file behavior (FINAL_REVIEW.md F1).
 - Opt-in `--exact` provider API calls now use an explicit 15s network timeout so a
   hung/slow endpoint can't block the CLI; failures still fall back to the offline estimate
   (SECURITY_REVIEW.md M2).
