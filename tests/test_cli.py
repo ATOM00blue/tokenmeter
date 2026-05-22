@@ -10,6 +10,9 @@ from tokenmeter.cli import count_app, models_app
 
 runner = CliRunner()
 
+# A stable, wide terminal size is pinned session-wide in conftest.py so that
+# rendered-table substring assertions below are deterministic on every platform.
+
 
 def test_version():
     result = runner.invoke(count_app, ["--version"])
