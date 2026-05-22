@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import List, Optional
 
 import typer
 from rich.console import Console
@@ -91,12 +92,12 @@ count_app = typer.Typer(
 
 @count_app.command()
 def count_cmd(
-    input_arg: str | None = typer.Argument(
+    input_arg: Optional[str] = typer.Argument(
         None,
         metavar="[INPUT]",
         help="A string, file, directory, glob, or '-' / omitted for stdin.",
     ),
-    model: list[str] = typer.Option(
+    model: List[str] = typer.Option(
         ["gpt-4o"], "--model", "-m", help="Model name or alias (repeatable)."
     ),
     output_tokens: int = typer.Option(
@@ -105,10 +106,10 @@ def count_cmd(
     compare: bool = typer.Option(
         False, "--compare", "-c", help="Price the input across many popular models."
     ),
-    include: list[str] | None = typer.Option(
+    include: Optional[List[str]] = typer.Option(
         None, "--include", help="Glob(s) of files to include in directory mode."
     ),
-    exclude: list[str] | None = typer.Option(
+    exclude: Optional[List[str]] = typer.Option(
         None, "--exclude", help="Glob(s) of files to exclude in directory mode."
     ),
     exact: bool = typer.Option(
@@ -123,7 +124,7 @@ def count_cmd(
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Print only the grand-total token count."
     ),
-    _version: bool | None = typer.Option(
+    _version: Optional[bool] = typer.Option(
         None,
         "--version",
         callback=_version_callback,
@@ -367,7 +368,7 @@ models_app = typer.Typer(add_completion=False, rich_markup_mode="rich")
 
 @models_app.command()
 def models_cmd(
-    provider: str | None = typer.Option(
+    provider: Optional[str] = typer.Option(
         None, "--provider", "-p", help="Filter by provider (openai/anthropic/google)."
     ),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON instead of a table."),
