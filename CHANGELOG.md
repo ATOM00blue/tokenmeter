@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-05-22
+
+### Added
+- Initial release.
+- Token counting for OpenAI (exact, via `tiktoken`), Anthropic, and Google (offline
+  estimates, with optional exact counts via provider APIs).
+- USD cost estimation from a maintained pricing table (OpenAI GPT-4o/4.1/5.x/o-series,
+  Anthropic Claude 3.x/4.x, Google Gemini 1.5/2.x/3.x).
+- CLI inputs: literal string, file, directory, glob, or stdin.
+- `--compare` mode to price one input across many popular models, highlighting the cheapest.
+- `--output-tokens` projection for completion cost.
+- Pretty terminal tables (Rich) and `--json` output; `-q/--quiet` prints just the count.
+- Per-file breakdown in directory mode with automatic skipping of binaries, build
+  artifacts, and VCS directories.
+- `tokenmeter models` subcommand listing supported models, prices, and context windows.
+- Importable library API: `count`, `cost`, `estimate`, `scan`, `list_models`, `get_model`.
+- Friendly model aliases (`opus`, `sonnet`, `haiku`, `gemini`, `gpt4o`, …).
+- CI across Python 3.9–3.13 on Linux and Windows.
+
+[Unreleased]: https://github.com/ATOM00blue/tokenmeter/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ATOM00blue/tokenmeter/releases/tag/v0.1.0
